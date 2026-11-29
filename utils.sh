@@ -771,6 +771,8 @@ build_rv() {
 	local dl_from=${args[dl_from]}
 	local arch=${args[arch]}
 	local arch_f="${arch// /}"
+	# modified by lavinhoque33, 2026-11-29: '{arch}' in direct-dlurl picks the stock file of each arch for arch = "both".
+	args[direct_dlurl]=${args[direct_dlurl]//\{arch\}/$arch_f}
 
 	local p_patcher_args=()
 	if [ "${args[excluded_patches]}" ]; then p_patcher_args+=("$(join_args "${args[excluded_patches]}" -d)"); fi

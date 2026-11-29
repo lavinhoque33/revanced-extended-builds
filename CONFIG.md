@@ -60,6 +60,7 @@ enable-update-checks = true
 
 apkmirror-dlurl = "https://www.apkmirror.com/apk/inc/app"
 # direct download url. the url must have point to an apk file with name format shown in this example
+# '{arch}' is replaced with the arch being built, so one url serves both builds of arch = "both"
 direct-dlurl = "https://website/com.google.android.youtube-20.40.45-all.apk"
 
 module-prop-name = "some-app-module"                       # module prop name.

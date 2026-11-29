@@ -44,9 +44,9 @@ arch = "both"
 version = "9.40.51"
 apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/youtube-music"
 archive-dlurl = "https://archive.org/download/jhc-apks/apks/com.google.android.apps.youtube.music"
-# modified by lavinhoque33, 2026-10-07: arm64-v8a comes from the archive; the archive has no arm-v7a 9.40.51 and
-# APKMirror answers 403 to GitHub runners, so arm-v7a comes from this repository's "stock" release.
-direct-dlurl = "https://github.com/lavinhoque33/revanced-extended-builds/releases/download/stock/com.google.android.apps.youtube.music-9.40.51-arm-v7a.apk"
+# modified by lavinhoque33, 2026-11-29: archive.org and APKMirror fail for GitHub runners, so both arches come from
+# this repository's "stock" release. '{arch}' becomes arm64-v8a or arm-v7a.
+direct-dlurl = "https://github.com/lavinhoque33/revanced-extended-builds/releases/download/stock/com.google.android.apps.youtube.music-9.40.51-{arch}.apk"
 excluded-patches = "'Custom header for YouTube Music'"
 included-patches = "'Visual preferences icons for YouTube Music' 'Return YouTube Username' 'Disable music video in album'"
 patcher-args = "-e 'Custom branding name for YouTube Music' -OappName='YT Music RVX' -e 'Custom branding icon for YouTube Music' -OappIcon='vanced_black'"

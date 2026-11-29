@@ -35,7 +35,8 @@ direct-dlurl = "https://github.com/lavinhoque33/revanced-extended-builds/release
 include-stock = "split"
 excluded-patches = "'Custom header for YouTube'"
 included-patches = "'Visual preferences icons for YouTube' 'Return YouTube Username'"
-patcher-args = "-e 'Custom branding name for YouTube' -OappName='YouTube RVX' -e 'Custom branding icon for YouTube' -OappIcon='vanced_black' -e 'Theme' -OlightThemeBackgroundColor=#FFF9F9F9"
+# modified by lavinhoque33, 2026-11-29: the Theme patch renamed lightThemeBackgroundColor to lightThemeColor.
+patcher-args = "-e 'Custom branding name for YouTube' -OappName='YouTube RVX' -e 'Custom branding icon for YouTube' -OappIcon='vanced_black' -e 'Theme' -OlightThemeColor=#FFF9F9F9"
 
 # https://github.com/j-hc/revanced-magisk-module/issues/554
 [YouTube-Music-RVX]

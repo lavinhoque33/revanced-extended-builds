@@ -2,7 +2,9 @@ name: CI
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 * * * *"
+    # modified by lavinhoque33, 2026-11-29: off the top of the hour. GitHub drops most ":00" scheduled runs under
+    # load (this ran about every 8 hours), so a patches release could wait most of a day for its build.
+    - cron: "17 * * * *"
 
 jobs:
   check:

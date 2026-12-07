@@ -1,6 +1,6 @@
 {
-  "version": "v9.40.51 (patches 1.61.0.mpp)",
-  "versionCode": 99,
-  "zipUrl": "https://github.com/lavinhoque33/revanced-extended-builds/releases/download/99/youtube-music-revanced-extended-module-v9.40.51-arm-v7a.zip",
+  "version": "v9.40.51 (patches 1.62.0.mpp)",
+  "versionCode": 100,
+  "zipUrl": "https://github.com/lavinhoque33/revanced-extended-builds/releases/download/100/youtube-music-revanced-extended-module-v9.40.51-arm-v7a.zip",
   "changelog": "https://raw.githubusercontent.com/lavinhoque33/revanced-extended-builds/update/build.md"
 }

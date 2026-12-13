@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Modified by lavin33, 2026-12-04.
 
 set -euo pipefail
 shopt -s nullglob
@@ -110,6 +111,7 @@ for table_name in $(toml_get_table_names); do
 	app_args[patcher_args]=$(toml_get "$t" patcher-args) || app_args[patcher_args]=""
 	app_args[table]=$table_name
 	app_args[output_table]=$table_name
+	app_args[update_json]=$(toml_get "$t" update-json) || app_args[update_json]=""
 	app_args[build_mode]=$(toml_get "$t" build-mode) && {
 		if ! isoneof "${app_args[build_mode]}" both apk module; then
 			abort "ERROR: build-mode '${app_args[build_mode]}' is not a valid option for '${table_name}': only 'both', 'apk' or 'module' is allowed"

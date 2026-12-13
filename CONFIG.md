@@ -60,9 +60,13 @@ enable-update-checks = true
 
 apkmirror-dlurl = "https://www.apkmirror.com/apk/inc/app"
 # direct download url. the url must have point to an apk file with name format shown in this example
+# draft://<release-id>/<asset-name> reads a draft input with the builder repository token.
+# '{version}' in direct-dlurl expands to the explicit version for the current architecture.
+# '{arch}' is replaced with the arch being built, so one url serves both builds of arch = "both"
 direct-dlurl = "https://website/com.google.android.youtube-20.40.45-all.apk"
 
 module-prop-name = "some-app-module"                       # module prop name.
+# update-json = "some-app-update.json"                     # keep an existing module update path
 dpi = "360-480dpi"                                         # used to select apk variant from apkmirror. default: nodpi
 arch = "arm64-v8a"                                         # 'arm64-v8a', 'arm-v7a', 'all', 'both'. 'both' downloads both arm64-v8a and arm-v7a. default: all
 ```

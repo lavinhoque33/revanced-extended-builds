@@ -1,8 +1,7 @@
-YouTube-Music-RVX (arm64-v8a): 9.40.51  
-YouTube-Music-RVX (arm-v7a): 9.40.51  
-YouTube-RVX: 21.39.525  
+YouTube-Music-RVX: 9.50.51  
+YouTube-RVX: 21.49.128  
 
-Patches: lavinhoque33/revanced-patches/patches-1.67.0.mpp  
-[Patches Changelog](https://github.com/lavinhoque33/revanced-patches/releases/tag/v1.67.0)
+Patches: lavinhoque33/revanced-patches/patches-1.68.0.mpp  
+[Patches Changelog](https://github.com/lavinhoque33/revanced-patches/releases/tag/v1.68.0)
 
 CLI: MorpheApp/morphe-cli/morphe-desktop-2.7.0-all.jar    

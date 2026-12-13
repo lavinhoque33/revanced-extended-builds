@@ -785,18 +785,28 @@ runtime_aapt2() {
 
 prepare_runtime_payload() {
 	RVX_RUNTIME_PAYLOAD=
-	[ -n "${RVX_RUNTIME_APK-}" ] || return 0
-
-	if [ "${GITHUB_ACTIONS-}" = true ] || [ ! -f "$RVX_RUNTIME_APK" ]; then
-		epr "RVX_RUNTIME_APK must point to a local APK and is not supported in GitHub Actions"
-		return 1
-	fi
-
 	local package=com.lavin33.rvx.runtime
-	local expected_cert=815ca9f9f250b9356a38c4e161643b9d1731a0970aadc1ea6577796c5a887147
+	local expected_cert=e3f986bce143df860c272abf137a0dbcf70e11064efbb8189f35537d8543eb68
 	local payload aapt2 certs signer badging manifest version digest
+	local channel=https://raw.githubusercontent.com/lavinhoque33/revanced-patches/runtime
+	local archive release
+
+	if [ "${RVX_RUNTIME_APK-}" = none ]; then
+		[ "${GITHUB_ACTIONS-}" != true ] || return 1
+		return 0
+	fi
 	payload=$(mktemp -d -p "$TEMP_DIR") || return 1
-	cp -- "$RVX_RUNTIME_APK" "$payload/runtime.apk" || return 1
+	if [ -n "${RVX_RUNTIME_APK-}" ]; then
+		cp -- "$RVX_RUNTIME_APK" "$payload/runtime.apk" || return 1
+	else
+		# Consume only the signed APK. Never execute files downloaded from the update channel.
+		release=$(curl -fsS --retry 3 "$channel/update.json" |
+			jq -er '.version | select(type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))') || return 1
+		archive=$(mktemp -p "$TEMP_DIR") || return 1
+		curl -fsS --retry 3 --max-filesize 16777216 "$channel/rvx-runtime-$release.zip" -o "$archive" || return 1
+		unzip -p "$archive" runtime/runtime.apk >"$payload/runtime.apk" || return 1
+		rm -f "$archive"
+	fi
 
 	certs=$(java -jar "$APKSIGNER" verify --print-certs "$payload/runtime.apk") || return 1
 	signer=$(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([a-fA-F0-9]+)$/\1/p' <<<"$certs")
@@ -816,8 +826,8 @@ prepare_runtime_payload() {
 	fi
 	version=${BASH_REMATCH[1]}
 	manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$payload/runtime.apk") || return 1
-	if (( version > 2147483647 )) || grep -q 'A: android:versionCodeMajor(' <<<"$manifest"; then
-		epr "RVX_RUNTIME_APK must use a 32-bit versionCode with no versionCodeMajor"
+	if (( version < 10000 || version > 2147483647 )) || grep -q 'A: android:versionCodeMajor(' <<<"$manifest"; then
+		epr "RVX Runtime 1.0.0 or newer is required (32-bit versionCode only)"
 		return 1
 	fi
 
@@ -829,16 +839,17 @@ prepare_runtime_payload() {
 
 stage_runtime_payload() {
 	local module_dir=$1 package=$2
-	[ -n "${RVX_RUNTIME_PAYLOAD-}" ] || return 0
 	case "$package" in
 		com.google.android.youtube|com.google.android.apps.youtube.music) ;;
 		*) return 0 ;;
 	esac
 
+	if [ -z "${RVX_RUNTIME_PAYLOAD-}" ]; then
+		cp runtime/manage.sh "$module_dir/rvx-runtime-manage.sh"
+		return
+	fi
 	mkdir -p "$module_dir/runtime" || return 1
-	cp -a "$RVX_RUNTIME_PAYLOAD/." "$module_dir/runtime" || return 1
-	# Prototype ZIPs have no module update feed.
-	sed -i '/^updateJson=/d' "$module_dir/module.prop"
+	cp -a "$RVX_RUNTIME_PAYLOAD/." "$module_dir/runtime"
 }
 
 build_rv() {

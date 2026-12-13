@@ -16,6 +16,11 @@ New [releases](https://github.com/lavinhoque33/revanced-extended-builds/releases
 Flash the matching ZIP in Magisk or KernelSU. It installs the original Google-signed app and mounts
 the patched app over it. The builder publishes both modules together.
 
+Both ZIPs include the same signed RVX Runtime. Flash either or both as usual and reboot.
+You do not need a separate module. Removing one app module leaves the runtime available to the other.
+If you mount your own patched apps with a Manager instead, use the optional
+[standalone runtime](https://github.com/lavinhoque33/revanced-patches/tree/runtime).
+
 For non-root installations or older app versions, use
 [RVX Patches](https://github.com/lavinhoque33/revanced-patches) with Morphe Manager or UP Manager.
 There are no new standalone APKs or 32-bit modules.

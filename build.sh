@@ -44,7 +44,7 @@ fi
 # Sign with the owner's key. CI writes the files from secrets; locally, export the password and alias.
 [ -f signing.bks ] && [ -f signing.p12 ] || abort "signing.bks/signing.p12 not found (repository secrets SIGNING_BKS_B64/SIGNING_P12_B64)"
 [ -n "${SIGNING_PASSWORD-}" ] && [ -n "${SIGNING_ALIAS-}" ] || abort "SIGNING_PASSWORD and SIGNING_ALIAS must be set"
-prepare_runtime_payload || abort "Cannot prepare RVX_RUNTIME_APK"
+prepare_runtime_payload || abort "Cannot download or verify the signed RVX Runtime"
 
 # [--- custom by @ev3rlin ---]
 # Save old build-state.md for diff-based changelog (full state from previous build)

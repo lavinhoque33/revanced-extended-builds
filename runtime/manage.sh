@@ -17,12 +17,13 @@ report() {
 }
 
 lock_runtime() {
-	# Android mksh closes shell-created FDs across exec. Let flock open and own the lock.
-	for busybox in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox; do
-		if [ -x "$busybox" ]; then
+	# Let flock own the descriptor: Android mksh closes shell-created descriptors across exec.
+	for busybox in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox /data/adb/ap/bin/busybox; do
+		if [ -x "$busybox" ] && "$busybox" --list | grep -Fxq flock; then
 			exec "$busybox" flock -x "$state_dir/lock" /system/bin/sh "$script" --locked "$@"
 		fi
 	done
+
 	exec flock -x "$state_dir/lock" /system/bin/sh "$script" --locked "$@"
 }
 
@@ -31,32 +32,48 @@ apk_digest() {
 	printf '%s\n' "${checksum%% *}"
 }
 
+valid_version() {
+	case "$1" in ''|0*|*[!0-9]*) return 1 ;; esac
+	[ "${#1}" -le 10 ] && [ "$1" -le 2147483647 ]
+}
+
 read_payload() {
 	apk=$runtime_dir/runtime.apk
 	[ -f "$apk" ] && read -r payload_version payload_digest < "$runtime_dir/metadata" || return 1
-	case "$payload_version" in ''|*[!0-9]*) return 1 ;; esac
+	valid_version "$payload_version" || return 1
 	case "$payload_digest" in *[!a-f0-9]*) return 1 ;; esac
 	[ "${#payload_digest}" -eq 64 ]
 }
 
+list_runtime() {
+	package_list=$(/system/bin/cmd package list packages "$@" --user 0 "$runtime_package") || {
+		report 'Could not query Android Package Manager'
+		return 1
+	}
+}
+
+runtime_listed() {
+	printf '%s\n' "$package_list" | grep -Fxq "package:$runtime_package"
+}
+
 read_installed_apk() {
-	installed_path=
-	installed_digest=
-	package_path=$(/system/bin/cmd package path --user 0 "$runtime_package") || return 1
+	# The pm command also supports path on Oreo, where cmd package does not.
+	package_path=$(/system/bin/pm path --user 0 "$runtime_package") || return 1
 	case "$package_path" in
+		'') return 1 ;;
 		*'
-'*) return 1 ;; # A split install is not the standalone runtime.
+'*) return 2 ;; # A split install is not the standalone runtime.
 		package:/data/app/*/base.apk) ;;
-		*) return 1 ;;
+		*) return 2 ;;
 	esac
 	installed_path=${package_path#package:}
 	installed_digest=$(apk_digest "$installed_path")
 }
 
 is_owned() {
-	[ -n "$installed_digest" ] && [ -f "$owner_file" ] || return 1
-	read -r owned_version owned_digest owned_path < "$owner_file" || return 1
-	[ "$installed_path" = "$owned_path" ] && [ "$installed_digest" = "$owned_digest" ]
+	[ -f "$owner_file" ] && read -r owned_version owned_digest owned_path < "$owner_file" || return 1
+	valid_version "$owned_version" &&
+		[ "$installed_path" = "$owned_path" ] && [ "$installed_digest" = "$owned_digest" ]
 }
 
 connect_runtime() {
@@ -72,15 +89,29 @@ connect_runtime() {
 install_payload() {
 	[ "$(apk_digest "$apk")" = "$payload_digest" ] || { report 'Runtime payload integrity check failed'; return 1; }
 	apk_size=$(stat -c '%s' "$apk") || return 1
+
+	replace=$1
+	set --
+	if [ "$(getprop ro.build.version.sdk)" -ge 28 ]; then
+		set -- --pkg "$runtime_package"
+		if [ "$replace" = no ]; then set -- "$@" -R; fi
+	elif [ "$replace" = yes ]; then
+		# Before Android 9, omitting -r means do not replace.
+		set -- -r
+	fi
+
 	# A descriptor for a module file cannot be passed to Package Manager on enforcing devices.
-	install_result=$(cat "$apk" | /system/bin/cmd package install "$1" --user 0 --pkg "$runtime_package" \
-		-S "$apk_size" 2>&1) || { report 'Android rejected runtime installation'; return 1; }
-	[ "$install_result" = Success ] || { report 'Runtime installation did not report success'; return 1; }
+	if ! install_result=$(cat "$apk" | /system/bin/cmd package install "$@" --user 0 -S "$apk_size" 2>&1) ||
+		[ "$install_result" != Success ]; then
+		report "Android rejected runtime installation: $install_result"
+		return 1
+	fi
 
 	if ! read_installed_apk || [ "$installed_digest" != "$payload_digest" ]; then
 		report 'Installed runtime could not be verified; not recording ownership'
 		return 1
 	fi
+
 	printf '%s %s %s\n' "$payload_version" "$installed_digest" "$installed_path" > "$owner_file.new" || return 1
 	mv -f "$owner_file.new" "$owner_file" || return 1
 	report "Installed module-owned runtime version $payload_version"
@@ -89,114 +120,135 @@ install_payload() {
 
 install_runtime() {
 	read_payload || { report 'Missing or invalid runtime payload metadata'; return 1; }
-	packages=$(/system/bin/cmd package list packages -u --user 0 "$runtime_package") || return 1
-	if ! printf '%s\n' "$packages" | grep -Fxq "package:$runtime_package"; then
-		# Do not replace anything if an independent installer beat the package listing.
-		install_payload -R
+	list_runtime -u || return 1
+	if ! runtime_listed; then
+		# Android must also reject replacement if an independent installer raced our package lookup.
+		install_payload no
 		return
 	fi
 
 	if read_installed_apk; then
 		if is_owned; then
 			if [ "$payload_version" -gt "$owned_version" ]; then
-				# Update without downgrade or signature-bypass flags; Android verifies the signer.
-				install_payload -r
+				# Do not use downgrade or signature-bypass flags.
+				install_payload yes
 			else
 				report "Keeping module-owned runtime version $owned_version"
 				connect_runtime
 			fi
 			return
 		fi
+
 		if [ "$installed_digest" = "$payload_digest" ]; then
 			report 'Keeping matching preinstalled runtime without taking ownership'
 			connect_runtime
 			return
 		fi
 	fi
+
 	report 'Runtime package already exists with unknown ownership; leaving it untouched'
 	return 1
 }
 
-has_other_modules() {
+regrant_runtime() {
+	if read_payload && read_installed_apk && { is_owned || [ "$installed_digest" = "$payload_digest" ]; }; then
+		connect_runtime
+	else
+		report 'No verified runtime for this module; cannot regrant visibility'
+		return 1
+	fi
+}
+
+has_dependents() {
 	for module in /data/adb/modules/* /data/adb/modules_update/*; do
 		[ "$module" = "$1" ] && continue
-		# Disabled modules and staged updates still need the runtime.
-		if [ -f "$module/runtime/runtime.apk" ]; then return 0; fi
+		# Disabled modules still need their payload when re-enabled. A staged replacement counts separately.
+		if [ -f "$module/runtime/runtime.apk" ] && [ ! -e "$module/remove" ]; then return 0; fi
 	done
 	return 1
 }
 
 remove_owned_runtime() {
 	[ -f "$owner_file" ] || return 0
-	if ! read_installed_apk || ! is_owned; then
-		report 'Runtime ownership could not be verified; leaving the package untouched'
-		return 1
-	fi
-
-	uninstall_result=$(/system/bin/cmd package uninstall --user 0 --versionCode "$owned_version" "$runtime_package")
-	if [ "$uninstall_result" = Success ]; then
-		rm -f "$owner_file" || return 1
-		report 'Removed module-owned runtime for user 0'
-	else
-		report 'Android did not remove the module-owned runtime'
-		return 1
-	fi
-}
-
-remove_runtime() {
-	[ -f "$owner_file" ] || return 0
-	if [ "$(getprop sys.boot_completed)" = 1 ]; then
-		if ! has_other_modules "${runtime_dir%/*}"; then remove_owned_runtime; fi
+	list_runtime || return 1
+	if ! runtime_listed; then
+		rm -f "$owner_file"
 		return
 	fi
 
-	# Module removal can run in post-fs-data, before Package Manager starts.
-	# Queue a single late-start job; don't block post-fs-data or install a permanent boot script.
+	path_status=0
+	read_installed_apk || path_status=$?
+	if [ "$path_status" -eq 1 ]; then
+		report 'Runtime installation could not be checked; leaving it untouched'
+		return 1
+	fi
+	if [ "$path_status" -eq 2 ] || ! is_owned; then
+		report 'Runtime is no longer module-owned; leaving it untouched'
+		rm -f "$owner_file"
+		return
+	fi
+
+	if ! uninstall_result=$(/system/bin/cmd package uninstall --user 0 --versionCode "$owned_version" \
+		"$runtime_package" 2>&1) || [ "$uninstall_result" != Success ]; then
+		report "Android did not remove the module-owned runtime: $uninstall_result"
+		return 1
+	fi
+
+	rm -f "$owner_file" || return 1
+	report 'Removed module-owned runtime for user 0'
+}
+
+schedule_cleanup() {
+	[ -f "$owner_file" ] || return 0
 	mkdir -p "${cleanup_hook%/*}" || return 1
 	pending=$(mktemp "${cleanup_hook%/*}/.rvx-runtime.XXXXXX") || return 1
 	if ! cp "$script" "$pending" || ! chmod 700 "$pending" || ! mv -f "$pending" "$cleanup_hook"; then
 		rm -f "$pending"
 		return 1
 	fi
-	report 'Scheduled one-time runtime cleanup for late start'
+	report 'Scheduled runtime cleanup for late start'
+}
+
+remove_runtime() {
+	# Removal can run during post-fs-data or recovery, before Package Manager starts.
+	if [ "$(getprop sys.boot_completed)" != 1 ]; then
+		schedule_cleanup
+	elif ! has_dependents "${runtime_dir%/*}"; then
+		remove_owned_runtime
+	fi
+}
+
+wait_for_boot() {
+	until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done
 }
 
 [ "$(id -u)" = 0 ] || { report 'Runtime helper requires root'; exit 1; }
 umask 077
-if [ "$script" = "$cleanup_hook" ] && [ "${1-}" != --locked ]; then
-	# Wait for Package Manager outside the lock so this cannot delay another module's installer.
-	export ready=false
-	if timeout 60 /system/bin/cmd -w package list packages --user 0 "$runtime_package" >/dev/null; then
-		ready=true
-	fi
-fi
-mkdir -p "$state_dir" || exit 1
+
 if [ "${1-}" != --locked ]; then
+	if [ "$script" = "$cleanup_hook" ] || [ "${1-}" = boot ]; then
+		# Do not hold the lifecycle lock while waiting for Android or its credential-protected storage.
+		wait_for_boot
+	fi
+	if [ "${1-}" = boot ]; then
+		until [ "$(/system/bin/am get-started-user-state 0)" = RUNNING_UNLOCKED ]; do sleep 2; done
+	fi
+	mkdir -p "$state_dir" || exit 1
 	lock_runtime "$@"
 	exit 1
 fi
 shift
 
 if [ "$script" = "$cleanup_hook" ]; then
-	rm -f "$cleanup_hook" || exit 1
-	if ! has_other_modules ''; then
-		if [ "$ready" = true ]; then
-			remove_owned_runtime
-		else
-			report 'Runtime cleanup could not reach the installed package; leaving it untouched'
-			exit 1
-		fi
-	fi
+	if ! has_dependents ''; then remove_owned_runtime || exit 1; fi
+	rm -f "$cleanup_hook"
 	exit $?
 fi
 
 case "${1-}" in
-	install) install_runtime ;;
-	connect)
-		if read_payload && read_installed_apk && { is_owned || [ "$installed_digest" = "$payload_digest" ]; }; then
-			connect_runtime
-		fi
-		;;
+	install|boot) install_runtime ;;
+	connect) regrant_runtime ;;
 	remove) remove_runtime ;;
-	*) printf 'Usage: sh %s {install|connect|remove}\n' "$0" >&2; exit 2 ;;
+	defer-remove) schedule_cleanup ;;
+	*) printf 'Usage: sh %s {install|boot|connect|remove|defer-remove}\n' "$0" >&2; exit 2 ;;
 esac

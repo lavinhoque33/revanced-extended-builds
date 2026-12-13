@@ -21,6 +21,13 @@ module removes only the companion installation managed by the modules; an indepe
 
 ## Features
 
+- **Ghost mode:** Enable Ghost mode and its share option in YouTube. Open YouTube once after updating.
+  Share a YouTube link as plain text to **Ghost mode · RVX**. Your external link setting determines how it opens.
+- **Music buttons:** YouTube can locate the launchable Music app you selected even if Android hides it from YouTube.
+- **Discord Rich Presence:** Music can connect to the installed Discord app. The runtime does not sign in to Discord.
+- **Local PoToken provider:** On supported builds the optional provider runs in the patched app. If Runtime is
+  absent, mounted apps retain the stock service.
+
 - **Music:** Enable Jam queue sharing, restart Music and pair the official
   [Jam Layer app](https://github.com/AgentKosticka/Jam-Layer/releases). The approval prompt names
   `com.lavin33.rvx.runtime`. This module does not include Jam Layer.

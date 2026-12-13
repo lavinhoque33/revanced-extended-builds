@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Modified by lavin33, 2026-12-04.
 
 MODULE_TEMPLATE_DIR="module"
 CWD=$(pwd)
@@ -361,6 +362,16 @@ direct_req() {
 	local url=$1 output=$2 repository="lavinhoque33/revanced-extended-builds"
 	local release_path tag asset_name asset_id
 	case "$url" in
+		draft://*)
+			# Draft assets are visible to the repository's Actions token, not public downloads.
+			release_path=${url#draft://}
+			local id=${release_path%%/*}
+			asset_name=${release_path#*/}
+			[[ "$id" =~ ^[0-9]+$ ]] || return 1
+			asset_id=$(gh_req "https://api.github.com/repos/${repository}/releases/$id" - |
+				jq -er --arg name "$asset_name" 'select(.draft) | .assets[] | select(.name == $name) | .id') || return 1
+			gh_dl "$output" "https://api.github.com/repos/${repository}/releases/assets/${asset_id}"
+			;;
 		"https://github.com/${repository}/releases/download/"*)
 			release_path=${url#"https://github.com/${repository}/releases/download/"}
 			tag=${release_path%%/*}
@@ -773,6 +784,7 @@ build_rv() {
 	local arch_f="${arch// /}"
 	# modified by lavinhoque33, 2026-11-29: '{arch}' in direct-dlurl picks the stock file of each arch for arch = "both".
 	args[direct_dlurl]=${args[direct_dlurl]//\{arch\}/$arch_f}
+	args[direct_dlurl]=${args[direct_dlurl]//\{version\}/$version_mode}
 
 	local p_patcher_args=()
 	if [ "${args[excluded_patches]}" ]; then p_patcher_args+=("$(join_args "${args[excluded_patches]}" -d)"); fi
@@ -995,7 +1007,7 @@ build_rv() {
 		# URL-safe name: per-arch table names contain spaces and parentheses.
 		local upj="${table,,}"
 		upj="${upj// /-}" upj="${upj//[()]/}"
-		upj="${upj}-update.json"
+		upj="${args[update_json]:-${upj}-update.json}"
 
 		module_config "$base_template" "$pkg_name" "$version" "$arch"
 

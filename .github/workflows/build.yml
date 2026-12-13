@@ -1,3 +1,4 @@
+# Modified by lavin33, 2026-12-04.
 name: Build Modules
 on:
   workflow_call:
@@ -96,10 +97,29 @@ jobs:
           printf '%s' "$SIGNING_BKS_B64" | base64 -d > signing.bks
           printf '%s' "$SIGNING_P12_B64" | base64 -d > signing.p12
 
-      - name: Build modules/APKs
+      - name: Build ARM64 root modules
         id: build
-        continue-on-error: true
-        run: if [ -f "config.json" ]; then ./build.sh config.json; else ./build.sh config.toml; fi
+        run: |
+          source utils.sh
+          set_prebuilts
+          config=config.toml
+          if [ -f config.json ]; then config=config.json; fi
+          toml_prep "$config"
+          jq -e '
+            [to_entries[] | select(.value | type == "object")] |
+            (map(.key) | sort) == ["YouTube-Music-RVX", "YouTube-RVX"] and
+            all(.[]; .value["build-mode"] == "module" and .value.arch == "arm64-v8a")
+          ' <<<"$__TOML__" >/dev/null
+          ./build.sh "$config"
+          for app in YouTube-RVX YouTube-Music-RVX; do
+            table=$(toml_get_table "$app")
+            version=$(toml_get "$table" version)
+            name=$(toml_get "$table" app-name)
+            zip="build/${name,,}-revanced-extended-module-v${version}-arm64-v8a.zip"
+            zip=${zip// /-}
+            unzip -tq "$zip"
+            unzip -p "$zip" config | grep -Fx "PKG_VER=$version"
+          done
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -139,7 +159,7 @@ jobs:
         with:
           body: ${{ steps.get_output.outputs.BUILD_LOG }}
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: ./build/*
+          file: ./build/*-module-v*-arm64-v8a.zip
           release_name: ${{ steps.release_info.outputs.NAME }}
           tag: ${{ steps.release_info.outputs.TAG }}
           file_glob: true
@@ -195,25 +215,17 @@ jobs:
           TG_CHAT="@ev3rlin_rvx"
 
           NL=$'\n'
-          APKS=""
           MODULES=""
           NOTES=""
-          MICROG_URL="https://github.com/MorpheApp/MicroG-RE"
           ZYGISK_DETACH_URL="https://github.com/j-hc/zygisk-detach"
 
-          for OUTPUT in *; do
+          for OUTPUT in *-module-v*-arm64-v8a.zip; do
             DL_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/${{ steps.release_info.outputs.NEXT_VER_CODE }}/${OUTPUT}"
-            if [[ $OUTPUT = *.apk ]]; then
-              APKS+="${NL}📦[${OUTPUT}](${DL_URL})"
-            elif [[ $OUTPUT = *.zip ]]; then
-              MODULES+="${NL}📦[${OUTPUT}](${DL_URL})"
-            fi
+            MODULES+="${NL}📦[${OUTPUT}](${DL_URL})"
           done
 
           MODULES=${MODULES#"$NL"}
-          APKS=${APKS#"$NL"}
 
-          NOTES+="${NL}ℹ️ Install [MicroG-RE](${MICROG_URL}) for non-root YouTube and YouTube Music APKs"
           NOTES+="${NL}ℹ️ Use [zygisk-detach](${ZYGISK_DETACH_URL}) to detach YouTube and YouTube Music from Play Store to prevent auto-updates and root modules issues"
           NOTES=${NOTES#"$NL"}
 
@@ -229,8 +241,6 @@ jobs:
           Modules:
           ${MODULES}
 
-          APKs:
-          ${APKS}
           "
           echo "'$MSG'"
           MSG=${MSG:0:9450}
@@ -248,6 +258,6 @@ jobs:
             exit 1
           fi
           if [ "$BUILD_OUTCOME" != success ]; then
-            echo "::error::Build modules/APKs did not complete successfully."
+            echo "::error::Root module build did not complete successfully."
             exit 1
           fi

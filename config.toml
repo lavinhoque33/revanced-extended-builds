@@ -15,39 +15,29 @@ cli-version = "latest"
 
 rv-brand = "ReVanced Extended"
 
-enable-update-checks = true
-
 [YouTube-RVX]
 app-name = "YouTube"
-build-mode = "both"
-version = "21.39.525"
-# modified by lavinhoque33, 2026-10-07: 21.39.525 is only published for arm64-v8a.
+build-mode = "module"
+version = "21.49.128"
 arch = "arm64-v8a"
 apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/youtube"
 archive-dlurl = "https://archive.org/download/jhc-apks/apks/com.google.android.youtube"
-# modified by lavinhoque33, 2026-10-07: APKMirror answers 403 to GitHub runners and the archive has no 21.39.525,
-# so the stock bundle is hosted in this repository's "stock" release. Only used while the version matches the file name.
-direct-dlurl = "https://github.com/lavinhoque33/revanced-extended-builds/releases/download/stock/com.google.android.youtube-21.39.525-arm64-v8a.apkm"
-# modified by lavinhoque33, 2026-10-10: ship the original Google-signed splits in the module. A merged stock is
-# re-signed with our key, and YouTube then closes itself on start because Google Play services reject that signature.
-include-stock = "split"
-excluded-patches = "'Custom header for YouTube'"
+# The stock input is a Google-signed standalone APK. Include it unchanged in the module.
+direct-dlurl = "draft://480597172/com.google.android.youtube-{version}-{arch}.apk"
+include-stock = "merged"
 included-patches = "'Visual preferences icons for YouTube' 'Return YouTube Username'"
-# modified by lavinhoque33, 2026-11-29: the Theme patch renamed lightThemeBackgroundColor to lightThemeColor.
-patcher-args = "-e 'Custom branding name for YouTube' -OappName='YouTube RVX' -e 'Custom branding icon for YouTube' -OappIcon='vanced_black' -e 'Theme' -OlightThemeColor=#FFF9F9F9"
+patcher-args = "-e 'Theme' -OlightThemeColor=#FFF9F9F9"
 
 # https://github.com/j-hc/revanced-magisk-module/issues/554
 [YouTube-Music-RVX]
 app-name = "YouTube Music"
-build-mode = "both"
-arch = "both"
-# modified by lavinhoque33, 2026-10-07: 9.40.51 (auto-updated from the patches fork's supported versions).
-version = "9.40.51"
+build-mode = "module"
+arch = "arm64-v8a"
+version = "9.50.51"
+# Keep the update path used by existing ARM64 installations.
+update-json = "youtube-music-rvx-arm64-v8a-update.json"
 apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/youtube-music"
 archive-dlurl = "https://archive.org/download/jhc-apks/apks/com.google.android.apps.youtube.music"
-# modified by lavinhoque33, 2026-11-29: archive.org and APKMirror fail for GitHub runners, so both arches come from
-# this repository's "stock" release. '{arch}' becomes arm64-v8a or arm-v7a.
-direct-dlurl = "https://github.com/lavinhoque33/revanced-extended-builds/releases/download/stock/com.google.android.apps.youtube.music-9.40.51-{arch}.apk"
-excluded-patches = "'Custom header for YouTube Music'"
+direct-dlurl = "draft://480597172/com.google.android.apps.youtube.music-{version}-{arch}.apk"
+include-stock = "merged"
 included-patches = "'Visual preferences icons for YouTube Music' 'Return YouTube Username' 'Disable music video in album'"
-patcher-args = "-e 'Custom branding name for YouTube Music' -OappName='YT Music RVX' -e 'Custom branding icon for YouTube Music' -OappIcon='vanced_black'"

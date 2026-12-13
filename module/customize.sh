@@ -1,4 +1,6 @@
 #!/system/bin/sh
+# Modified by lavin33, 2026-12-04.
+
 export MODULE_HOT_INSTALL_REQUEST="true"
 MODDIR="$MODPATH" . "$MODPATH/utils.sh"
 
@@ -197,8 +199,12 @@ fi
 rm -rf "${MODPATH:?}/bin" "$MODPATH/stock/"
 cp -f "$MODPATH/module.prop" "$MODPATH/module.prop.orig"
 
+if [ -f "$MODPATH/runtime/manage.sh" ]; then
+	/system/bin/sh "$MODPATH/runtime/manage.sh" install ||
+		ui_print "! RVX Runtime setup failed; see RVXRuntime in logcat"
+fi
+
 ui_print "* Done"
-# modified by lavinhoque33, 2026-10-07
 ui_print "  by lavinhoque33 (github.com/lavinhoque33/revanced-extended-builds)"
 ui_print "  builder by ev3rlin and j-hc"
 ui_print " "

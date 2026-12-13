@@ -771,6 +771,76 @@ check_sig() {
 	fi
 }
 
+runtime_aapt2() {
+	local candidate sdk
+	if [ -x "$AAPT2" ]; then printf '%s\n' "$AAPT2"; return; fi
+	if command -v aapt2; then return; fi
+
+	sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
+	for candidate in "$sdk"/build-tools/*/aapt2; do
+		if [ -x "$candidate" ]; then printf '%s\n' "$candidate"; return; fi
+	done
+	return 1
+}
+
+prepare_runtime_payload() {
+	RVX_RUNTIME_PAYLOAD=
+	[ -n "${RVX_RUNTIME_APK-}" ] || return 0
+
+	if [ "${GITHUB_ACTIONS-}" = true ] || [ ! -f "$RVX_RUNTIME_APK" ]; then
+		epr "RVX_RUNTIME_APK must point to a local APK and is not supported in GitHub Actions"
+		return 1
+	fi
+
+	local package=com.lavin33.rvx.runtime
+	local expected_cert=815ca9f9f250b9356a38c4e161643b9d1731a0970aadc1ea6577796c5a887147
+	local payload aapt2 certs signer badging manifest version digest
+	payload=$(mktemp -d -p "$TEMP_DIR") || return 1
+	cp -- "$RVX_RUNTIME_APK" "$payload/runtime.apk" || return 1
+
+	certs=$(java -jar "$APKSIGNER" verify --print-certs "$payload/runtime.apk") || return 1
+	signer=$(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([a-fA-F0-9]+)$/\1/p' <<<"$certs")
+	if [ "${signer,,}" != "$expected_cert" ]; then
+		epr "RVX_RUNTIME_APK must have exactly one signer matching the pinned runtime certificate"
+		return 1
+	fi
+
+	aapt2=$(runtime_aapt2) || { epr "aapt2 is required to inspect RVX_RUNTIME_APK"; return 1; }
+	badging=$("$aapt2" dump badging "$payload/runtime.apk") || return 1
+	manifest=$(sed -n '/^package: /p' <<<"$badging")
+	local package_pattern="^package: name='$package' versionCode='([1-9][0-9]{0,9})' "
+	package_pattern=${package_pattern//./\\.}
+	if [[ ! $manifest =~ $package_pattern || $manifest == *" split="* ]]; then
+		epr "RVX_RUNTIME_APK must be a standalone $package APK with a positive versionCode"
+		return 1
+	fi
+	version=${BASH_REMATCH[1]}
+	manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$payload/runtime.apk") || return 1
+	if (( version > 2147483647 )) || grep -q 'A: android:versionCodeMajor(' <<<"$manifest"; then
+		epr "RVX_RUNTIME_APK must use a 32-bit versionCode with no versionCodeMajor"
+		return 1
+	fi
+
+	digest=$(sha256sum <"$payload/runtime.apk") || return 1
+	printf '%s %s\n' "$version" "${digest%% *}" >"$payload/metadata" || return 1
+	cp runtime/manage.sh "$payload/manage.sh" || return 1
+	RVX_RUNTIME_PAYLOAD=$payload
+}
+
+stage_runtime_payload() {
+	local module_dir=$1 package=$2
+	[ -n "${RVX_RUNTIME_PAYLOAD-}" ] || return 0
+	case "$package" in
+		com.google.android.youtube|com.google.android.apps.youtube.music) ;;
+		*) return 0 ;;
+	esac
+
+	mkdir -p "$module_dir/runtime" || return 1
+	cp -a "$RVX_RUNTIME_PAYLOAD/." "$module_dir/runtime" || return 1
+	# Prototype ZIPs have no module update feed.
+	sed -i '/^updateJson=/d' "$module_dir/module.prop"
+}
+
 build_rv() {
 	eval "declare -A args=${1#*=}"
 	local version="" pkg_name=""
@@ -1020,6 +1090,8 @@ build_rv() {
 			"https://raw.githubusercontent.com/${GITHUB_REPOSITORY-}/update/${upj}" \
 			"$base_template"
 
+		stage_runtime_payload "$base_template" "$pkg_name" || return 1
+
 		local module_output="${app_name_l}-${rv_brand_f}-module-v${version_f}-${arch_f}.zip"
 		pr "Packing module ${table}"
 		cp -f "$patched_apk" "${base_template}/base.apk"
@@ -1047,9 +1119,17 @@ build_rv() {
 			fi
 		fi
 
-		pushd >/dev/null "$base_template" || abort "Module template dir not found"
-		zip -"$COMPRESSION_LEVEL" -FSqr "${CWD}/${BUILD_DIR}/${module_output}" .
-		popd >/dev/null || :
+		(
+			cd "$base_template" || exit 1
+			output="$CWD/$BUILD_DIR/$module_output"
+			if [ -f runtime/runtime.apk ]; then
+				# Don't let ZIP's timestamp/size cache reuse runtime bytes from a previous build.
+				archive="$CWD/$base_template.zip"
+				zip -"$COMPRESSION_LEVEL" -qr "$archive" . && mv -f "$archive" "$output"
+			else
+				zip -"$COMPRESSION_LEVEL" -FSqr "$output" .
+			fi
+		) || return 1
 		pr "Built ${table} (root): '${BUILD_DIR}/${module_output}'"
 		record_build_output "${args[output_table]}" "$arch" "$build_mode" "${BUILD_DIR}/${module_output}"
 	done

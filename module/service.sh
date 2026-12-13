@@ -1,10 +1,11 @@
 #!/system/bin/sh
+# Modified by lavin33, 2026-12-04.
+
 MODDIR="$(dirname "$(readlink -f "$0")")"
 export MODDIR
 . "$MODDIR/utils.sh"
 
-run() {
-	until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done
+mount_app() {
 	until [ -d "/sdcard/Android" ]; do sleep 1; done
 
 	while
@@ -23,5 +24,10 @@ run() {
 }
 
 if [ ! -f "$MODDIR/disabled_by_action" ]; then
-	run
+	until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done
+
+	mount_app
+	if [ -f "$MODDIR/runtime/manage.sh" ]; then
+		/system/bin/sh "$MODDIR/runtime/manage.sh" boot
+	fi
 fi

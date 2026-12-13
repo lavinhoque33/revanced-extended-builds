@@ -119,6 +119,13 @@ jobs:
             zip=${zip// /-}
             unzip -tq "$zip"
             unzip -p "$zip" config | grep -Fx "PKG_VER=$version"
+            unzip -p "$zip" module.prop | grep -q '^updateJson=https://'
+            unzip -p "$zip" runtime/manage.sh | cmp - runtime/manage.sh
+            read -r code hash < <(unzip -p "$zip" runtime/metadata)
+            [[ "$code" =~ ^[0-9]+$ && "$code" -ge 10000 ]]
+            unzip -p "$zip" runtime/runtime.apk | sha256sum | grep -Fx "$hash  -"
+            if [ -n "${runtime_hash-}" ]; then test "$hash" = "$runtime_hash"; fi
+            runtime_hash=$hash
           done
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

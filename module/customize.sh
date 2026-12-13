@@ -1,4 +1,6 @@
 #!/system/bin/sh
+# Modified by lavin33, 2026-12-04.
+
 export MODULE_HOT_INSTALL_REQUEST="true"
 MODDIR="$MODPATH" . "$MODPATH/utils.sh"
 
@@ -160,6 +162,18 @@ fi
 
 set_perm "$MODPATH/base.apk" 1000 1000 644 u:object_r:apk_data_file:s0
 
+if [ -d "$MODPATH/runtime" ]; then
+	ui_print "* Setting up RVX Runtime"
+	if ! /system/bin/sh "$MODPATH/runtime/manage.sh" install; then
+		/system/bin/sh "$MODPATH/runtime/manage.sh" defer-remove || ui_print "! Could not queue RVX Runtime cleanup"
+		abort "ERROR: RVX Runtime setup failed; see RVXRuntime in logcat"
+	fi
+elif [ -f "$MODPATH/rvx-runtime-manage.sh" ] && [ -f /data/adb/rvx-runtime/owner ]; then
+	# Do not remove a dependency of the currently active module before its replacement takes effect.
+	/system/bin/sh "$MODPATH/rvx-runtime-manage.sh" defer-remove ||
+		abort "ERROR: Could not queue RVX Runtime cleanup; see RVXRuntime in logcat"
+fi
+
 ui_print "* Mounting $PKG_NAME"
 # move out the apk from /data/adb/modules/.. to /data/adb/rvhc to not trip some root detections
 mkdir -p "/data/adb/rvhc"
@@ -170,6 +184,14 @@ if ! op=$(su -M -c mount -o bind "$RVPATH" "$BASEPATH/base.apk" 2>&1); then
 	ui_print "$op"
 fi
 am force-stop "$PKG_NAME"
+
+if [ -d "$MODPATH/runtime" ]; then
+	# Force-stopping the patched app clears its transient URI grants.
+	if ! /system/bin/sh "$MODPATH/runtime/manage.sh" connect; then
+		/system/bin/sh "$MODPATH/runtime/manage.sh" defer-remove || ui_print "! Could not queue RVX Runtime cleanup"
+		abort "ERROR: Could not regrant RVX Runtime visibility; see RVXRuntime in logcat"
+	fi
+fi
 
 ui_print "* Optimizing $PKG_NAME"
 cmd package compile -m speed-profile -f "$PKG_NAME" >/dev/null 2>&1
@@ -198,7 +220,6 @@ rm -rf "${MODPATH:?}/bin" "$MODPATH/stock/"
 cp -f "$MODPATH/module.prop" "$MODPATH/module.prop.orig"
 
 ui_print "* Done"
-# modified by lavinhoque33, 2026-10-07
 ui_print "  by lavinhoque33 (github.com/lavinhoque33/revanced-extended-builds)"
 ui_print "  builder by ev3rlin and j-hc"
 ui_print " "
